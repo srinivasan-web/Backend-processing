@@ -30,5 +30,5 @@ output/amazon_products.xlsx
 - Extracts only live product-level data.
 - Does not scrape or click product variants.
 - Calculates `Total Revenue = Product Price * Overall Bought Count`.
-- Exports columns in this order: `Rank`, `ASIN`, `Overall Bought Count`, `Product Price`, `Total Revenue`.
+- Exports columns in this order: `Rank`, `ASIN`, `Product Name`, `Brand Name`, `Rating`, `Number of Reviews`, `Overall Bought Count`, `Product Price`, `Current Total Revenue`.
 - In Excel exports, each `ASIN` value is a clickable link to the live Amazon product URL.

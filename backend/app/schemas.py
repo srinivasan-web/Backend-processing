@@ -168,9 +168,13 @@ class Product(BaseModel):
         return {
             "Rank": self.rank_number or self.product_rank,
             "ASIN": self.parent_asin,
+            "Product Name": self.name,
+            "Brand Name": self.brand_name,
+            "Rating": self.rating,
+            "Number of Reviews": self.reviews,
             "Overall Bought Count": self.visible_bought_count,
             "Product Price": self.price,
-            "Total Revenue": self.parent_product_revenue or self.revenue,
+            "Current Total Revenue": self.parent_product_revenue or self.revenue,
         }
 
 

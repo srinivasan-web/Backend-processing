@@ -972,7 +972,7 @@ async def scroll_and_extract_async(page: Page, max_products: int, job_id: str, w
                 cards = current_cards
                 await store.append_log(job_id, f"Scroll {scroll_count + 1}: Extracted {len(cards)} products")
                 
-                if len(cards) >= max_products * 0.8:  # Stop early if we have enough
+                if len(cards) >= max_products:
                     await store.append_log(job_id, f"Reached target: {len(cards)}/{max_products} products")
                     break
             except Exception as e:
@@ -1010,7 +1010,8 @@ async def extract_with_async_playwright(job_id: str, request: ScrapeRequest, web
         # Navigate with smart wait.
         timeout_ms = max(10000, min(request.options.timeout_seconds * 1000, 45000))
         request_url = str(request.url)
-        max_pages = 1 if is_product_detail_url(request_url, website) else max(1, min(request.options.max_pages, 10))
+        pages_needed = ((request.options.max_products - 1) // 50) + 1
+        max_pages = 1 if is_product_detail_url(request_url, website) else max(1, min(max(request.options.max_pages, pages_needed), 10))
         cards: list[dict] = []
         seen_keys: set[str] = set()
         title = ""

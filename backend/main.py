@@ -71,9 +71,13 @@ HEADERS = {
 EXCEL_COLUMNS = [
     "Rank",
     "ASIN",
+    "Product Name",
+    "Brand Name",
+    "Rating",
+    "Number of Reviews",
     "Overall Bought Count",
     "Product Price",
-    "Total Revenue",
+    "Current Total Revenue",
 ]
 
 USER_AGENTS = [
@@ -115,6 +119,10 @@ class ProductRow:
     rank: int
     asin: str
     product_url: str
+    product_name: str
+    brand_name: str
+    rating: float
+    reviews_count: int
     overall_bought_count: int
     product_price: float
     total_revenue: float
@@ -137,6 +145,10 @@ class StreamingExcelExporter:
             [
                 row.rank,
                 asin_cell,
+                row.product_name,
+                row.brand_name,
+                row.rating,
+                row.reviews_count,
                 row.overall_bought_count,
                 row.product_price,
                 row.total_revenue,
@@ -446,6 +458,7 @@ async def extract_product_data(page: Page, seed: ProductSeed) -> ProductRow:
             const boughtMatch = bodyText.match(/(\\d[\\d,.]*\\s*[kKmM]?\\+?)\\s+bought\\s+in\\s+past\\s+month/i);
 
             return {
+                title: firstText(["#productTitle", "h1#title", "h1"]),
                 price: firstText([
                     "#corePrice_feature_div .a-price .a-offscreen",
                     ".priceToPay .a-offscreen",
@@ -453,6 +466,9 @@ async def extract_product_data(page: Page, seed: ProductSeed) -> ProductRow:
                     "#priceblock_dealprice",
                     ".a-price .a-offscreen"
                 ]),
+                rating: firstText(["#acrPopover", "span[data-hook='rating-out-of-text']", "i.a-icon-star span"]),
+                reviews: firstText(["#acrCustomerReviewText", "#reviewsMedley .a-size-base"]),
+                brand: firstText(["#bylineInfo", "a#bylineInfo", "tr.po-brand td:nth-child(2)", ".po-brand .po-break-word"]),
                 asin: firstAttr(["input#ASIN", "input[name='ASIN']"], "value"),
                 boughtText: boughtMatch ? boughtMatch[1] : ""
             };
@@ -463,11 +479,18 @@ async def extract_product_data(page: Page, seed: ProductSeed) -> ProductRow:
     price = parse_price(data.get("price"))
     bought_count = parse_bought_count(data.get("boughtText"))
     asin = clean_text(data.get("asin")) or seed.asin or extract_asin(page.url)
+    title = clean_text(data.get("title")) or seed.name or asin
+    brand = clean_text(data.get("brand"))
+    brand = brand.replace("Visit the ", "").replace("Brand:", "").replace(" Store", "").strip()
 
     row = ProductRow(
         rank=seed.rank,
         asin=asin,
         product_url=normalize_product_url(page.url or seed.url, marketplace_base(seed.url)),
+        product_name=title,
+        brand_name=brand or (title.split(" ")[0] if title else ""),
+        rating=parse_rating(data.get("rating")),
+        reviews_count=parse_int(data.get("reviews")),
         overall_bought_count=bought_count,
         product_price=price,
         total_revenue=round(price * bought_count, 2),

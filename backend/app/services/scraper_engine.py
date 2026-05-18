@@ -884,7 +884,8 @@ def extract_cards_sync(request: ScrapeRequest) -> tuple[str, str, list[dict]]:
             )
         page = context.pages[0] if use_flipkart_profile and context.pages else context.new_page()
         try:
-            max_pages = 1 if is_product_detail_url(request_url, website) else max(1, min(request.options.max_pages, 10))
+            pages_needed = ((request.options.max_products - 1) // 50) + 1
+            max_pages = 1 if is_product_detail_url(request_url, website) else max(1, min(max(request.options.max_pages, pages_needed), 10))
             title = ""
             body_text = ""
             cards: list[dict] = []

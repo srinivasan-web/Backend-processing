@@ -16,9 +16,13 @@ from app.schemas import Product
 ESSENTIAL_COLUMNS = [
     "Rank",
     "ASIN",
+    "Product Name",
+    "Brand Name",
+    "Rating",
+    "Number of Reviews",
     "Overall Bought Count",
     "Product Price",
-    "Total Revenue",
+    "Current Total Revenue",
 ]
 
 
@@ -34,9 +38,13 @@ def product_row(product: Product) -> dict[str, object]:
     return {
         "Rank": product.rank_number or product.product_rank,
         "ASIN": product.parent_asin,
+        "Product Name": product.name,
+        "Brand Name": product.brand_name,
+        "Rating": product.rating,
+        "Number of Reviews": product.reviews,
         "Overall Bought Count": product.visible_bought_count,
         "Product Price": product.price,
-        "Total Revenue": product.parent_product_revenue or product.revenue,
+        "Current Total Revenue": product.parent_product_revenue or product.revenue,
     }
 
 
@@ -59,6 +67,7 @@ def export_txt(products: list[Product]) -> bytes:
     for product in products:
         buffer.write(
             f"{product.rank_number or product.product_rank} | {product.parent_asin} | "
+            f"{product.name} | {product.brand_name} | {product.rating} | {product.reviews} | "
             f"{product.visible_bought_count} | {product.price:.2f} | "
             f"{(product.parent_product_revenue or product.revenue):.2f}\n"
         )
@@ -100,14 +109,14 @@ def export_excel(products: list[Product]) -> bytes:
                 header = headers[column_index - 1]
                 if header in {
                     "Product Price",
-                    "Total Revenue",
+                    "Current Total Revenue",
                 }:
                     for cell in column_cells[1:]:
                         cell.number_format = '"INR" #,##0.00'
-                elif header in {"Discount Percentage", "Variant Discount %"}:
+                elif header in {"Rating"}:
                     for cell in column_cells[1:]:
                         cell.number_format = '0.00'
-            for metric in ["Total Revenue"]:
+            for metric in ["Current Total Revenue"]:
                 if metric in headers and worksheet.max_row > 2:
                     col = get_column_letter(headers.index(metric) + 1)
                     worksheet.conditional_formatting.add(
