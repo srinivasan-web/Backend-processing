@@ -13,7 +13,7 @@ python main.py
 Direct run:
 
 ```txt
-python main.py --url "https://www.amazon.in/gp/bestsellers/sports/ref=zg_bs_nav_sports_0" --count 20
+python main.py --url "https://www.amazon.in/gp/bestsellers/sports/ref=zg_bs_nav_sports_0" --count 100
 ```
 
 The scraper exports rank-wise product data to:
@@ -24,7 +24,11 @@ output/amazon_products.xlsx
 
 ## Scope
 
-- Scrapes products rank-wise in ascending order.
+- Exports products rank-wise in ascending order.
+- Scrapes product detail pages concurrently for better throughput.
+- Scrapes up to 100 bestseller products.
 - Extracts only live product-level data.
 - Does not scrape or click product variants.
 - Calculates `Total Revenue = Product Price * Overall Bought Count`.
+- Exports columns in this order: `Rank`, `ASIN`, `Overall Bought Count`, `Product Price`, `Total Revenue`.
+- In Excel exports, each `ASIN` value is a clickable link to the live Amazon product URL.
