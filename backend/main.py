@@ -71,13 +71,13 @@ HEADERS = {
 EXCEL_COLUMNS = [
     "Rank",
     "ASIN",
-    "Product Name",
-    "Brand Name",
-    "Rating",
-    "Number of Reviews",
     "Overall Bought Count",
     "Product Price",
-    "Current Total Revenue",
+    "Total Revenue",
+    "Product Name",
+    "Brand Name",
+    "Number of Reviews",
+    "Rating",
 ]
 
 USER_AGENTS = [
@@ -145,13 +145,13 @@ class StreamingExcelExporter:
             [
                 row.rank,
                 asin_cell,
-                row.product_name,
-                row.brand_name,
-                row.rating,
-                row.reviews_count,
                 row.overall_bought_count,
                 row.product_price,
                 row.total_revenue,
+                row.product_name,
+                row.brand_name,
+                row.reviews_count,
+                row.rating,
             ]
         )
         self.rows_written += 1
@@ -304,11 +304,16 @@ async def goto_fast(page: Page, url: str) -> None:
 
 
 async def smart_scroll_until_products(page: Page, wanted_count: int) -> None:
-    selector = "div[data-asin] a[href*='/dp/'], a[href*='/gp/product/']"
+    selector = (
+        "[data-asin] a[href*='/dp/'], [data-asin] a[href*='/gp/product/'], "
+        "li[id] a[href*='/dp/'], li[id] a[href*='/gp/product/'], "
+        "div.p13n-sc-uncoverable-faceout a[href*='/dp/'], "
+        "div.p13n-sc-uncoverable-faceout a[href*='/gp/product/']"
+    )
     previous_count = -1
     stable_rounds = 0
 
-    for _ in range(16):
+    for attempt in range(24):
         count = await page.locator(selector).count()
         if count >= wanted_count:
             return
@@ -316,11 +321,13 @@ async def smart_scroll_until_products(page: Page, wanted_count: int) -> None:
             stable_rounds += 1
         else:
             stable_rounds = 0
-        if stable_rounds >= 3:
+        if stable_rounds >= 5:
             return
         previous_count = count
         await light_human_motion(page)
         await page.mouse.wheel(0, random.randint(900, 1700))
+        if attempt % 4 == 3:
+            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
         await asyncio.sleep(random.uniform(0.15, 0.35))
 
 
@@ -333,25 +340,61 @@ async def extract_product_seeds(page: Page, start_url: str, wanted_count: int, r
         """
         ({ baseUrl }) => {
             const clean = (value) => (value || "").replace(/\\s+/g, " ").trim();
-            const cards = Array.from(document.querySelectorAll("div[data-asin], li[data-asin], div.p13n-sc-uncoverable-faceout"));
+            const asinPattern = /^[A-Z0-9]{10}$/;
+            const asinFromUrl = (value) => clean(((value || "").match(/\\/(?:dp|gp\\/product)\\/([A-Z0-9]{10})/) || [])[1] || "");
+            const cards = Array.from(document.querySelectorAll([
+                "div[data-asin]",
+                "li[data-asin]",
+                "li[id]",
+                "div.p13n-sc-uncoverable-faceout"
+            ].join(",")));
             const rows = [];
+            const seen = new Set();
+            const pushRow = ({ rankText, name, href, asin }) => {
+                if (!asin || seen.has(asin)) return;
+                seen.add(asin);
+                rows.push({ rankText, name, href, asin });
+            };
 
             for (const card of cards) {
                 const link = card.querySelector("a[href*='/dp/'], a[href*='/gp/product/']");
                 const href = link?.getAttribute("href") || "";
                 if (!href) continue;
+                const absoluteHref = new URL(href, baseUrl).href;
+                const rawId = clean(card.getAttribute("data-asin") || card.getAttribute("id") || "");
+                const asin = asinPattern.test(rawId) ? rawId : asinFromUrl(absoluteHref);
+                if (!asin) continue;
 
                 const rankText = clean(card.querySelector(".zg-bdg-text, [class*='zg-bdg-text']")?.textContent);
                 const name =
                     clean(card.querySelector("img[alt]")?.getAttribute("alt")) ||
-                    clean(card.querySelector("div[class*='line-clamp'], a.a-link-normal div")?.textContent);
+                    clean(card.querySelector("div[class*='line-clamp'], .p13n-sc-truncated, a.a-link-normal div")?.textContent);
 
-                rows.push({
+                pushRow({
                     rankText,
                     name,
-                    href: new URL(href, baseUrl).href,
-                    asin: card.getAttribute("data-asin") || ""
+                    href: absoluteHref,
+                    asin
                 });
+            }
+
+            for (const list of document.querySelectorAll("[data-client-recs-list]")) {
+                try {
+                    const records = JSON.parse(list.getAttribute("data-client-recs-list") || "[]");
+                    for (const record of records) {
+                        const asin = clean(record?.id);
+                        if (!asinPattern.test(asin)) continue;
+                        const rank = clean(record?.metadataMap?.["render.zg.rank"]);
+                        pushRow({
+                            rankText: rank ? `#${rank}` : "",
+                            name: "",
+                            href: new URL(`/dp/${asin}`, baseUrl).href,
+                            asin
+                        });
+                    }
+                } catch (error) {
+                    // Ignore malformed recommendation metadata and keep DOM cards.
+                }
             }
             return rows;
         }
@@ -395,19 +438,22 @@ async def collect_product_seeds(context: BrowserContext, start_url: str, wanted_
     seeds: list[ProductSeed] = []
     seen: set[str] = set()
     try:
-        for page_number in range(1, 3):
+        pages_needed = ((wanted_count - 1) // 50) + 1
+        for page_number in range(1, min(pages_needed, 2) + 1):
             if len(seeds) >= wanted_count:
                 break
 
             page_url = paginated_url(start_url, page_number)
             await goto_fast(category_page, page_url)
             print(f"[INFO] Category Page {page_number} Loaded")
-            page_target = min(50, wanted_count - len(seeds))
+            page_start_rank = ((page_number - 1) * 50) + 1
+            page_end_rank = min(page_number * 50, wanted_count)
+            page_target = page_end_rank - page_start_rank + 1
             page_seeds = await extract_product_seeds(
                 category_page,
                 page_url,
                 page_target,
-                rank_offset=len(seeds),
+                rank_offset=page_start_rank - 1,
             )
 
             added = 0
@@ -426,11 +472,22 @@ async def collect_product_seeds(context: BrowserContext, start_url: str, wanted_
     finally:
         await category_page.close()
 
-    seeds.sort(key=lambda seed: seed.rank)
-    ranked_seeds = seeds[:wanted_count]
-    for rank, seed in enumerate(ranked_seeds, start=1):
-        seed.rank = rank
-    return ranked_seeds
+    continuous_seeds: list[ProductSeed] = []
+    expected_rank = 1
+    for seed in sorted(seeds, key=lambda item: item.rank):
+        if seed.rank < expected_rank:
+            continue
+        if seed.rank > expected_rank:
+            print(f"[WARN] Missing rank {expected_rank}; stopping continuous scrape at rank {expected_rank - 1}")
+            break
+        seed.rank = expected_rank
+        continuous_seeds.append(seed)
+        expected_rank += 1
+        if len(continuous_seeds) >= wanted_count:
+            break
+    if len(continuous_seeds) < wanted_count:
+        print(f"[WARN] Requested {wanted_count} products, collected {len(continuous_seeds)} continuous live ranks")
+    return continuous_seeds
 
 
 async def extract_product_data(page: Page, seed: ProductSeed) -> ProductRow:

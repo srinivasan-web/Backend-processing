@@ -16,13 +16,13 @@ from app.schemas import Product
 ESSENTIAL_COLUMNS = [
     "Rank",
     "ASIN",
-    "Product Name",
-    "Brand Name",
-    "Rating",
-    "Number of Reviews",
     "Overall Bought Count",
     "Product Price",
-    "Current Total Revenue",
+    "Total Revenue",
+    "Product Name",
+    "Brand Name",
+    "Number of Reviews",
+    "Rating",
 ]
 
 
@@ -38,13 +38,13 @@ def product_row(product: Product) -> dict[str, object]:
     return {
         "Rank": product.rank_number or product.product_rank,
         "ASIN": product.parent_asin,
-        "Product Name": product.name,
-        "Brand Name": product.brand_name,
-        "Rating": product.rating,
-        "Number of Reviews": product.reviews,
         "Overall Bought Count": product.visible_bought_count,
         "Product Price": product.price,
-        "Current Total Revenue": product.parent_product_revenue or product.revenue,
+        "Total Revenue": product.parent_product_revenue or product.revenue,
+        "Product Name": product.name,
+        "Brand Name": product.brand_name,
+        "Number of Reviews": product.reviews,
+        "Rating": product.rating,
     }
 
 
@@ -109,14 +109,14 @@ def export_excel(products: list[Product]) -> bytes:
                 header = headers[column_index - 1]
                 if header in {
                     "Product Price",
-                    "Current Total Revenue",
+                    "Total Revenue",
                 }:
                     for cell in column_cells[1:]:
                         cell.number_format = '"INR" #,##0.00'
                 elif header in {"Rating"}:
                     for cell in column_cells[1:]:
                         cell.number_format = '0.00'
-            for metric in ["Current Total Revenue"]:
+            for metric in ["Total Revenue"]:
                 if metric in headers and worksheet.max_row > 2:
                     col = get_column_letter(headers.index(metric) + 1)
                     worksheet.conditional_formatting.add(
